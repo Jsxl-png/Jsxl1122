@@ -1,0 +1,51 @@
+name: bootstrap-lockscreen-video
+on:
+  push:
+    branches: [main]
+    paths: ["lockscreen-video-push.zip"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  bootstrap:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip tweak source into repo root
+        run: |
+          unzip -o lockscreen-video-push.zip
+          rm -f lockscreen-video-push.zip
+          ls -la
+      - name: Install ldid and dpkg
+        run: brew install ldid dpkg
+      - name: Install roothide theos
+        run: |
+          git clone --recursive https://github.com/roothide/theos.git "$HOME/theos"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+      - name: Build rootless and roothide debs
+        working-directory: LockScreenVideo
+        run: bash ./build.sh
+      - name: Verify deb architectures
+        run: |
+          ls -lh LockScreenVideo/packages/
+          ls LockScreenVideo/packages/*_iphoneos-arm64.deb
+          ls LockScreenVideo/packages/*_iphoneos-arm64e.deb
+          for deb in LockScreenVideo/packages/*.deb; do dpkg-deb -f "$deb" Package Name Version Architecture Author; dpkg-deb -c "$deb"; done
+      - name: Put debs into repo and generate icon
+        run: |
+          mkdir -p debs depictions/com.pgg.lockscreenvideo
+          rm -f debs/com.pgg.lockscreenvideo_*.deb
+          cp LockScreenVideo/packages/*.deb debs/
+          python3 -c "import base64,pathlib; p=pathlib.Path('depictions/com.pgg.lockscreenvideo/icon.png.b64'); p.with_suffix('').write_bytes(base64.b64decode(p.read_text()))"
+      - name: Regenerate APT repo index
+        run: python3 scripts/update-repo.py
+      - name: Commit everything back
+        run: |
+          rm -f .github/workflows/bootstrap-lockscreen-video.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git add -f debs Packages Packages.gz Release depictions/com.pgg.lockscreenvideo/icon.png
+          git status --short
+          git commit -m "Add LockScreenVideo tweak, debs and repo index [skip ci]"
+          git push
