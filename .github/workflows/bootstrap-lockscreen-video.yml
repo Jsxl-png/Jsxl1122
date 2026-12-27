@@ -17,7 +17,11 @@ jobs:
           rm -f lockscreen-video-push.zip
           ls -la
       - name: Install ldid and dpkg
-        run: brew install ldid dpkg
+        run: |
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          for i in 1 2 3; do brew install ldid dpkg && break || sleep 20; done
+          brew link --overwrite ldid dpkg || true
+          command -v ldid && command -v dpkg-deb
       - name: Install roothide theos
         run: |
           git clone --recursive https://github.com/roothide/theos.git "$HOME/theos"
